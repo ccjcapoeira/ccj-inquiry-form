@@ -231,11 +231,17 @@ function syncLedgerEvidence_(dryRun) {
           if (status !== '入会') changes.push({row:rowNo, id:id, col:LEDGER_COL_.status, label:'ステータス', value:'入会', evidence:'入会日の自動記入に伴う'});
         }
       }
+      // 日付があるのにステータスが進んでいない行を直す（人やAPIが日付だけ入れた場合も含む）
+      if (!changes.some(function(c) { return c.row === rowNo && c.col === LEDGER_COL_.status; })) {
+        var cur = String(r[LEDGER_COL_.status - 1] || '');
+        if (hasJoin && cur !== '入会') changes.push({row:rowNo, id:id, col:LEDGER_COL_.status, label:'ステータス', value:'入会', evidence:'入会日あり（整合）'});
+        else if (!hasJoin && hasTrial && (cur === '問合せ' || cur === '日程調整中' || cur === '')) changes.push({row:rowNo, id:id, col:LEDGER_COL_.status, label:'ステータス', value:'体験済', evidence:'体験日あり（整合）'});
+      }
     }
     if (!dryRun) {
       changes.forEach(function(c) {
         var cell = sheet.getRange(c.row, c.col);
-        if (cell.getValue()) return; // 実行中に人が入れていたら触らない
+        if (c.col !== LEDGER_COL_.status && cell.getValue()) return; // 日付は空欄のみ。ステータスは進める（常に値が入っているため）
         if (c.value instanceof Date) cell.setNumberFormat('yyyy/mm/dd');
         cell.setValue(c.value);
       });
@@ -356,6 +362,7 @@ function syncDeclines_(dryRun) {
       var status = String(r[LEDGER_COL_.status - 1] || ''), memo = String(r[LEDGER_COL_.memo - 1] || '');
       if (!id || !email || /集計対象外|動作確認|触らない/.test(memo)) continue;
       if (status === '入会' || status === '見送り' || status === '連絡途絶') continue;
+      if (r[LEDGER_COL_.joinDate - 1]) continue; // 入会日がある人を見送りにしない
       var received = r[LEDGER_COL_.received - 1] instanceof Date ? r[LEDGER_COL_.received - 1] : null;
       var trial = r[LEDGER_COL_.trialDate - 1] instanceof Date ? r[LEDGER_COL_.trialDate - 1] : null;
       var mail = lastMailActivity_(email, received);
